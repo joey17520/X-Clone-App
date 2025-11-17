@@ -1,0 +1,58 @@
+services:
+  # MongoDB 数据库服务
+  mongodb:
+    image: mongo:8.0
+    container_name: x-clone-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password123
+      MONGO_INITDB_DATABASE: xclone
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - x-clone-network
+
+  # 后端应用服务
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: x-clone-backend
+    restart: unless-stopped
+    environment:
+      - MONGODB_URI=mongodb://admin:password123@mongodb:27017/xclone?authSource=admin
+      - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
+      - OSS_ENDPOINT=${OSS_ENDPOINT}
+      - OSS_ACCESS_KEY_ID=${OSS_ACCESS_KEY_ID}
+      - OSS_ACCESS_KEY_SECRET=${OSS_ACCESS_KEY_SECRET}
+      - GIN_MODE=release
+    ports:
+      - "8080:8080"
+    depends_on:
+      - mongodb
+    networks:
+      - x-clone-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8080/health",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  mongodb_data:
+    driver: local
+
+networks:
+  x-clone-network:
+    driver: bridge
